@@ -1,0 +1,7 @@
+Juego:
+
+    make para generar backend
+
+Testing:
+
+    node bridge.js

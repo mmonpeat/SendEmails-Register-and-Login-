@@ -1,0 +1,21 @@
+{
+  "name": "pong-arena-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc && npx tailwindcss -i ./src/styles/main.css -o ./public/dist/main.css --minify",
+    "dev": "nodemon --exec \"npm run build\" --watch src --ext ts,tsx,css,html",
+    "serve": "http-server ./ -p 1024 -a 0.0.0.0 -c-1 --ext js --mime application/javascript",
+    "start": "concurrently \"npm run dev\" \"npm run serve\""
+  },
+  "devDependencies": {
+    "http-server": "^14.1.1",
+    "nodemon": "^3.0.0",
+    "typescript": "^5.5.0",
+    "tailwindcss": "^3.4.0",
+    "postcss": "^8.4.38",
+    "autoprefixer": "^10.4.19",
+    "concurrently": "^8.2.2",
+    "serve": "^14.2.5"
+  }
+}

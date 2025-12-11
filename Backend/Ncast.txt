@@ -1,0 +1,106 @@
+REGISTER
+{
+	"alias": "MARIA",
+    "email": "MARIA@gmail.com",
+    "image_path": "assets/default.png"
+}
+
+LOGIN
+{
+    "email": "maria@gmail.com"
+}
+
+REGISTER ENVIA TOKEN
+{
+	"token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImV4cGlyZWRAZ21haWwuY29tIiwidHlwZSI6InRva2VuX25vdF92ZXJpZmllZCIsImlhdCI6MTc2NDM0MzgwMywiZXhwIjoxNzY0MzQ0NDAzfQ.yx83Qls7hsyU4qBwV84qa_JqYJSMdIv3iPHjZ3URYU8"
+}
+
+LOGIN ENVIA TOKEN
+{
+	"token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6Im1hcmlhQGdtYWkuY29tIiwidHlwZSI6InRva2VuX25vdF92ZXJpZmllZCIsImlhdCI6MTc2MzkxMzYxOCwiZXhwIjoxNzYzOTE0MjE4fQ.YugtgC-deyXuzKK8BRqphGakmEqTSsm_tv73tyX_Yl0"
+}
+
+TESTEMAIL /user/test-email-send
+{
+    "email": "joanna.ribas.research@gmail.com"
+}
+
+TESTE/user/testemail
+{
+    "email": "joanna.ribas.research@gmail.com"
+}
+
+
+QUE ES GUARDI/CANVI EN EL MOMENT AMB POSTMAN sense fer compilar amb docker?? 
+
+comenta frontend i backend en el docker-compose
+
+./ -> make generate-certs
+
+./backend -> npm install && npm run build && npm run dev:watch
+
+potse veeure en https://localhost:3001/health
+
+MIRAR database
+docker exec -it transcendence_db /bin/sh o make shell-db
+
+docker run -it <image_continer> bash
+
+# Obrir la base de dades
+sqlite3 data/transcendence.db
+
+# Dins de sqlite3:
+.tables                    # Veure totes les taules
+.schema users              # Veure estructura taula users
+SELECT * FROM users;       # Veure contingut taula users
+.quit                      # Sortir de sqlite3
+
+[] resoldre error FST_ERR_REP_ALREADY_SENT al fer register o login
+[] affegir nous caps a bbd de player
+[] fer endpoints
+  - /tournament-name
+  - /profile/:alias
+  - /profile
+  - /avatar
+  - /status/:alias
+
+[] Users can select a unique display name to participate in tournaments.
+[] Users can update their information.
+[] Users can upload an avatar, with a default option if none is provided.
+[] Users can add others as friends and view their online status.
+[] User profiles display stats, such as wins and losses.
+[] Each user has a Match History including 1v1 games, dates, and relevant details, accessible to logged-in users.
+
+PLAYER
+{
+  id: PK,
+  alias: STRING(UNIQUE),
+  email: STRING(UNIQUE),
+  image_path: STRING(DEFAULT),
+  creation_date: DATE,
+  status: INTEGER, // online/offline
+  tournament_name: STRING(NULLABLE), // NOMÉS quan participa en un torneig
+  wins: INTEGER(DEFAULT 0),
+  losses: INTEGER(DEFAULT 0)
+}
+
+friends{
+  id: PK,
+  player_id: FK (references Player.id),
+  friend_id: FK (references Player.id),
+  status: ENUM('pending', 'accepted', 'blocked'),
+  created_at: DATE
+}
+// Índex compost per evitar duplicats: UNIQUE(player_id, friend_id)
+
+
+
+
+
+
+
+
+
+
+
+    "serve": "http-server ./ -p 1024 -a 0.0.0.0 -c-1 --ext js --mime application/javascript",

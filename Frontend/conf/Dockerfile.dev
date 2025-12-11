@@ -1,0 +1,23 @@
+# Desarrollo con Node.js (no nginx)
+FROM node:20-alpine AS dev
+
+WORKDIR /app
+
+# Copiar archivos de configuración
+COPY conf/package*.json ./
+COPY conf/tsconfig.json ./
+COPY conf/tailwind.config.js ./
+COPY conf/postcss.config.js ./
+
+# Instalar dependencias
+RUN npm install --no-fund --no-audit --progress=false
+
+# Copiar código fuente y archivos estáticos
+COPY src/ ./src/
+COPY public/ ./public/
+
+EXPOSE 1024
+
+# Comando para desarrollo
+# CMD ["npm", "run", "start-public"]
+CMD ["npx", "http-server", "public", "-p", "1024", "-a", "0.0.0.0", "-c-1"]

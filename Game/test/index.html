@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pong — Frontend</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial; margin: 12px; background:#111; color:#eee; }
+    #ui { display:flex; gap:12px; align-items:center; margin-bottom:12px; }
+    canvas { background:#000; border:1px solid #333; display:block; }
+    /* Estilo para el contenedor de logs */
+    #debug { 
+      margin-top:8px; 
+      font-family: monospace; 
+      white-space:pre-wrap; 
+      max-height:240px; 
+      overflow:hidden; /* Ocultamos scroll si no es necesario */
+      color:#ccc; 
+      background:#0b0b0b; 
+      padding:8px; 
+      border-radius:6px; 
+      border: 1px solid #333;
+    }
+  </style>
+</head>
+<body>
+  <h2>Pong — Frontend</h2>
+  <div id="ui">
+    <div id="status">Conexión: desconectado</div>
+    <button id="reconnectBtn">Reconectar</button>
+  </div>
+
+  <canvas id="screen" width="800" height="600"></canvas>
+  <div id="debug">Logs...</div>
+
+  <script>
+  (function () {
+    const statusEl = document.getElementById('status');
+    const debugEl = document.getElementById('debug');
+    const reconnectBtn = document.getElementById('reconnectBtn');
+    const canvas = document.getElementById('screen');
+    const ctx = canvas.getContext('2d');
+
+    let ws = null;
+    let lastState = null;
+    let reconnectDelay = 500;
+    let pingTimer = null;
+
+    // Rastrear teclas locales para evitar drift
+    const localPressed = { 'w': false, 's': false, 'ArrowUp': false, 'ArrowDown': false };
+
+    // --- CONFIGURACIÓN DE LOGS ---
+    const MAX_LOG_LINES = 10; // Mantiene solo las últimas 10 líneas
+
+    function logEvent(message) {
+      if (!debugEl) return;
+
+      const row = document.createElement('div');
+      // Hora + Mensaje limpio
+      row.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+      row.style.borderBottom = "1px solid #222";
+      row.style.padding = "2px 0";
+
+      // Insertar arriba del todo (el más nuevo primero)
+      if (debugEl.firstChild) {
+        debugEl.insertBefore(row, debugEl.firstChild);
+      } else {
+        debugEl.appendChild(row);
+      }
+
+      // Eliminar el último si pasamos el límite
+      while (debugEl.children.length > MAX_LOG_LINES) {
+        debugEl.removeChild(debugEl.lastChild);
+      }
+    }
+    // -----------------------------
+
+    function setStatus(s) { if (statusEl) statusEl.textContent = 'Conexión: ' + s; }
+
+    function buildWsUrl() {
+      // Forzamos path /frontend para que pase por el bridge si se usa
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return proto + '//' + location.host + '/frontend';
+    }
+
+    async function onMessage(ev) {
+      let text = null;
+      try {
+        if (typeof ev.data === 'string') text = ev.data;
+        else if (ev.data instanceof Blob) text = await ev.data.text();
+        else if (ev.data instanceof ArrayBuffer) text = new TextDecoder().decode(ev.data);
+      } catch (e) { }
+
+      if (!text) return;
+
+      try {
+        const msg = JSON.parse(text);
+        
+        // Filtrar qué mostramos en pantalla
+        if (msg.type === 'welcome') {
+          logEvent(`Server: Welcome (Slot ${msg.payload.slot || 'Obs'})`);
+        }
+        else if (msg.type === 'state') {
+          // Guardamos estado PERO NO LOGUEAMOS para evitar spam
+          lastState = msg.payload;
+        }
+        else if (msg.type === 'error') {
+          logEvent(`Server Error: ${msg.payload}`);
+        }
+      } catch (e) {
+        // Ignorar tramas no json
+      }
+    }
+
+    function connect() {
+      if (ws) try { ws.close(); } catch(e) {}
+      const url = buildWsUrl();
+      setStatus('conectando...');
+      logEvent('Connecting...');
+      ws = new WebSocket(url);
+
+      ws.addEventListener('open', () => {
+        setStatus('conectado');
+        logEvent('Connected');
+        try { ws.send(JSON.stringify({ type: 'hello', payload: {} })); } catch(e){}
+        
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => { try { ws.send(JSON.stringify({ type: 'ping' })); } catch(e){} }, 15000);
+      });
+
+      ws.addEventListener('message', onMessage);
+
+      ws.addEventListener('close', (ev) => {
+        setStatus('desconectado');
+        logEvent(`Disconnected (${ev.code})`);
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        setTimeout(() => {
+          reconnectDelay = Math.min(5000, reconnectDelay * 1.5);
+          logEvent(`Reconnecting in ${reconnectDelay}ms...`);
+          connect();
+        }, reconnectDelay);
+      });
+
+      ws.addEventListener('error', (err) => {
+        // Silencioso en UI para no ensuciar, visible en consola del navegador
+        console.error(err); 
+      });
+    }
+
+    function sendInput(player, action, pressed) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      
+      const msg = { type: 'input', payload: { player, action, pressed, ts: Date.now() } };
+      try { 
+        ws.send(JSON.stringify(msg));        
+      } catch (e) { 
+        logEvent('Send failed'); 
+      }
+    }
+
+    function mapKeyToInput(key) {
+      if (key === 'w') return { player: 1, action: 'up' };
+      if (key === 's') return { player: 1, action: 'down' };
+      if (key === 'ArrowUp') return { player: 2, action: 'up' };
+      if (key === 'ArrowDown') return { player: 2, action: 'down' };
+      return null;
+    }
+
+    window.addEventListener('keydown', (ev) => {
+      if (!mapKeyToInput(ev.key)) return;
+      if (localPressed[ev.key]) { ev.preventDefault(); return; } // ya presionado
+      localPressed[ev.key] = true;
+      ev.preventDefault();
+      const m = mapKeyToInput(ev.key);
+      if (m) sendInput(m.player, m.action, true);
+    }, { passive:false });
+
+    window.addEventListener('keyup', (ev) => {
+      if (!mapKeyToInput(ev.key)) return;
+      localPressed[ev.key] = false;
+      ev.preventDefault();
+      const m = mapKeyToInput(ev.key);
+      if (m) sendInput(m.player, m.action, false);
+    }, { passive:false });
+
+    // Si pierde foco, soltar teclas para evitar drift
+    window.addEventListener('blur', () => {
+      for (const key of Object.keys(localPressed)) {
+        if (localPressed[key]) {
+          const m = mapKeyToInput(key);
+          if (m) sendInput(m.player, m.action, false);
+          localPressed[key] = false;
+        }
+      }
+    });
+
+    reconnectBtn.addEventListener('click', connect);
+
+    function draw() {
+      requestAnimationFrame(draw);
+      if (!lastState) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle = '#999';
+        ctx.fillText('Esperando estado...', 20, 40);
+        return;
+      }
+      
+      // Ajustar canvas si servidor cambia tamaño
+      if (lastState.width && lastState.height) {
+        if (canvas.width !== lastState.width || canvas.height !== lastState.height) {
+          canvas.width = lastState.width;
+          canvas.height = lastState.height;
+        }
+      }
+      
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      
+      // Bola
+      const ball = lastState.ball || { x: canvas.width/2, y: canvas.height/2, r: 6 };
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r || 6, 0, Math.PI*2);
+      ctx.fill();
+
+      // Palas
+      (lastState.paddles || []).forEach(p => { 
+        ctx.fillStyle = '#fff'; 
+        ctx.fillRect(p.x||10, p.y||50, p.w||10, p.h||80); 
+      });
+
+      // Scores
+      ctx.fillStyle = '#fff';
+      ctx.font = '48px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(String((lastState.scores||[0,0])[0]), canvas.width/4, 80);
+      ctx.fillText(String((lastState.scores||[0,0])[1]), canvas.width*3/4, 80);
+    }
+
+    connect();
+    draw();
+
+    window.__pongFrontend = { connect, sendInput };
+  })();
+  </script>
+</body>
+</html>
